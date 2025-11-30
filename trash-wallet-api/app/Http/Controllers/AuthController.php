@@ -1,11 +1,10 @@
-
+<?php
 
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
 {
@@ -23,7 +22,12 @@ class AuthController extends Controller
             'password' => Hash::make($validatedData['password']),
         ]);
 
-        return response()->json(['message' => 'User registered successfully'], 201);
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user' => $user,
+        ], 201);
     }
 
     public function login(Request $request)
@@ -32,11 +36,15 @@ class AuthController extends Controller
 
         if (auth()->attempt($credentials)) {
             $user = auth()->user();
-            $token = $user->createToken('Personal Access Token')->plainTextToken;
+            $token = $user->createToken('auth_token')->plainTextToken;
 
-            return response()->json(['access_token' => $token]);
+            return response()->json([
+                'token' => $token,
+                'user' => $user,
+            ]);
         }
 
-        return response()->json(['message' => 'Unauthorized'], 401);
+        return response()->json(['message' => 'Invalid email or password'], 401);
     }
 }
+

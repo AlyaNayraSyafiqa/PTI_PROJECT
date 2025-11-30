@@ -77,14 +77,16 @@ class _SellScreenState extends State<SellScreen> {
     final transactionProvider =
         Provider.of<TransactionProvider>(context, listen: false);
     final user = authProvider.currentUser!;
+    final token = authProvider.token!;
 
     final transaction = await transactionProvider.createSellTransaction(
       sellerId: user.id,
       sellerName: user.name,
       items: List.from(_items),
+      token: token,
     );
 
-    if (mounted) {
+    if (mounted && transaction != null) {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => QRDisplayScreen(transaction: transaction),
