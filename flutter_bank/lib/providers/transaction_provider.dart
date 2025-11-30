@@ -3,13 +3,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../models/transaction_model.dart';
 import '../models/trash_item_model.dart';
+import '../services/api_service.dart';
+import '../config/api_config.dart';
 
 class TransactionProvider with ChangeNotifier {
   List<TransactionModel> _transactions = [];
   bool _isLoading = false;
+  String? _errorMessage;
 
   List<TransactionModel> get transactions => _transactions;
   bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
 
   List<TransactionModel> getUserTransactions(String userId) {
     return _transactions
@@ -18,31 +22,69 @@ class TransactionProvider with ChangeNotifier {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
-  Future<TransactionModel> createSellTransaction({
+  Future<void> fetchTransactions(String userId, String token) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await ApiService.get(
+        endpoint: ApiConfig.getTransactions(userId),
+        token: token,
+      );
+
+      final List<dynamic> data = response['transactions'] ?? [];
+      _transactions = data.map((json) => TransactionModel.fromJson(json)).toList();
+
+      await _saveTransactionsToPrefs();
+      _isLoading = false;
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = e.toString();
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<TransactionModel?> createSellTransaction({
     required String sellerId,
     required String sellerName,
     required List<TrashItemModel> items,
+    required String token,
   }) async {
-    final totalAmount = items.fold(0.0, (sum, item) => sum + item.totalPrice);
-    final transactionId = DateTime.now().millisecondsSinceEpoch.toString();
-
-    final transaction = TransactionModel(
-      id: transactionId,
-      sellerId: sellerId,
-      sellerName: sellerName,
-      items: items,
-      totalAmount: totalAmount,
-      type: TransactionType.sell,
-      status: TransactionStatus.pending,
-      createdAt: DateTime.now(),
-      qrCode: transactionId, // QR code berisi transaction ID
-    );
-
-    _transactions.add(transaction);
-    await _saveTransactionsToPrefs();
+    _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
-    return transaction;
+    try {
+      final totalAmount = items.fold(0.0, (sum, item) => sum + item.totalPrice);
+      
+      final response = await ApiService.post(
+        endpoint: ApiConfig.createTransaction,
+        token: token,
+        body: {
+          'seller_id': sellerId,
+          'seller_name': sellerName,
+          'items': items.map((item) => item.toJson()).toList(),
+          'total_amount': totalAmount,
+          'type': 'sell',
+          'status': 'pending',
+        },
+      );
+
+      final transaction = TransactionModel.fromJson(response['transaction']);
+      _transactions.add(transaction);
+      await _saveTransactionsToPrefs();
+      
+      _isLoading = false;
+      notifyListeners();
+      return transaction;
+    } catch (e) {
+      _errorMessage = e.toString();
+      _isLoading = false;
+      notifyListeners();
+      return null;
+    }
   }
 
   Future<void> completeTransaction(String transactionId, String buyerId,
